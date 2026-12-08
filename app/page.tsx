@@ -15,6 +15,9 @@ type GateResult = {
   should_post: boolean;
   message: string;
   reason?: string;
+  // Web pages the answer came from, when Cipher searched the web.
+  sources?: { url: string; title: string }[];
+  searched?: boolean;
   at: string;
 };
 
@@ -113,11 +116,21 @@ function toWindowText(
     .trim();
 }
 
+/** "https://www.bbc.co.uk/news/x" -> "bbc.co.uk" */
+function siteName(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
 export default function Home() {
   const [segments, setSegments] = useState<Segment[]>([]);
   const [posts, setPosts] = useState<GateResult[]>([]);
   const [log, setLog] = useState<GateResult[]>([]);
-  const [gateBusy, setGateBusy] = useState(false);
+  // What Cipher is doing right now, shown next to "Listening" (null = idle).
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Speaker labels, keyed by ElevenLabs' line number (segment_index).
   const [wordsBySegment, setWordsBySegment] = useState<Record<number, DiarizedWord[]>>({});
@@ -167,7 +180,8 @@ export default function Home() {
 
     if (!windowText) return;
 
-    setGateBusy(true);
+    // Questions asked by name may trigger a web search, which takes longer.
+    setBusyLabel(directAddress ? "looking it up…" : "thinking…");
     try {
       const res = await fetch("/api/gate", {
         method: "POST",
@@ -189,7 +203,7 @@ export default function Home() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "gate request failed");
     } finally {
-      setGateBusy(false);
+      setBusyLabel(null);
     }
   }, []);
 
@@ -320,8 +334,8 @@ export default function Home() {
                 />
               </span>
               {live ? "Listening" : "Not listening"}
-              {gateBusy && (
-                <span className="text-neutral-400 font-normal">· thinking…</span>
+              {busyLabel && (
+                <span className="text-neutral-400 font-normal">· {busyLabel}</span>
               )}
             </span>
             {!live ? (
@@ -368,7 +382,27 @@ export default function Home() {
                   <p className={i === 0 ? "text-2xl leading-snug" : "text-lg leading-snug"}>
                     {p.message}
                   </p>
-                  <p className="text-xs text-neutral-500 mt-3">Cipher · {p.at}</p>
+                  {p.sources && p.sources.length > 0 && (
+                    <p className="text-sm text-neutral-400 mt-3 space-x-3">
+                      <span>Sources:</span>
+                      {p.sources.map((s) => (
+                        <a
+                          key={s.url}
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={s.title}
+                          className="underline decoration-neutral-600 hover:text-neutral-200"
+                        >
+                          {siteName(s.url)}
+                        </a>
+                      ))}
+                    </p>
+                  )}
+                  <p className="text-xs text-neutral-500 mt-3">
+                    Cipher · {p.at}
+                    {p.searched && " · searched the web"}
+                  </p>
                 </li>
               ))}
             </ul>

@@ -61,6 +61,20 @@ its line and speaker numbers every session.
 - In a noisy room the transcriber never hears a pause, so any speech that
   hasn't been finalised after 6s is finalised anyway.
 
+### Web search (questions asked by name)
+- When someone says "Cipher", the gate can search the web before answering,
+  at most 2 searches per question. Unprompted remarks never search, so they
+  stay fast and cheap.
+- Every check is also told today's date, so Cipher doesn't assume it's still
+  the year its training data ends.
+- Up to two source links appear under an answer that used search.
+- Cost: Anthropic charges $10 per 1,000 searches on top of normal token use.
+- Privacy: the search query is based on what was said, so it is sent to
+  Anthropic's search provider. Nothing is stored by Cipher itself.
+- If web search is switched off for the Anthropic account, Cipher answers
+  without it. To switch it off yourself, set `ENABLE_WEB_SEARCH = false` in
+  `app/api/gate/route.ts`.
+
 ## Running it
 
 ```bash
@@ -73,6 +87,8 @@ npm run dev
 ```
 
 Open http://localhost:3000, click **Start listening** and allow mic access.
+
+Run `npm test` to check the code that reads Claude's replies (no API calls).
 
 ## What testing has shown so far
 - Ignored an unrelated TV argument playing in the background.

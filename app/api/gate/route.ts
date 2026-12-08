@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
+import { readGateReply, type ReplyBlock } from "../../lib/gateResponse";
 
 // The "gate": given a rolling window of live transcript, decide whether
 // there's something worth surfacing right now, and if so, what to say.
@@ -12,6 +13,25 @@ const anthropic = new Anthropic({
 });
 
 const AGENT_NAME = "Cipher";
+const MODEL = "claude-sonnet-5";
+
+// Web search, used only when someone asks Cipher something by name.
+// Each search costs extra ($10 per 1,000 at the time of writing), so cap it.
+const ENABLE_WEB_SEARCH = true;
+const MAX_SEARCHES_PER_ANSWER = 2;
+const WEB_SEARCH_TOOL: Anthropic.Messages.WebSearchTool20250305 = {
+  type: "web_search_20250305",
+  name: "web_search",
+  max_uses: MAX_SEARCHES_PER_ANSWER,
+  // Lean results towards the UK, where the meetup is.
+  user_location: {
+    type: "approximate",
+    city: "Sheffield",
+    region: "England",
+    country: "GB",
+    timezone: "Europe/London",
+  },
+};
 
 const SYSTEM_PROMPT = `Your name is ${AGENT_NAME}. You are a quiet, occasionally-useful \
 participant listening in on a live group conversation at a tech meetup. \
@@ -43,6 +63,13 @@ settle a question. In that case you MUST respond (should_post: true) with \
 your best direct answer to whatever they asked, even if you're not fully \
 certain — say so briefly in the message rather than staying silent. Being \
 asked by name always overrides the normal bar for staying quiet.
+
+Web search: when you're asked directly you may also have a web_search \
+tool. Use it when the answer depends on anything current or recent (news, \
+releases, versions, prices, who holds a role, dates of events) or that you're \
+unsure of; skip it for stable knowledge. Your training data is out of date, \
+so trust today's date and search results over memory. Don't put links or \
+"according to" in the message; sources are shown separately.
 
 Keep every message short and easy to skim in a live room: 2-3 sentences, \
 roughly 50 words at most. Lead with the direct answer; skip background detail \
@@ -79,39 +106,30 @@ export async function POST(req: NextRequest) {
             .join("\n")}`
         : "";
 
-    const response = await anthropic.messages.create({
-      model: "claude-sonnet-5",
-      max_tokens: 600,
-      system: SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: `${directAddress ? "[DIRECT ADDRESS] " : ""}Recent transcript window:\n"""\n${transcriptWindow}\n"""${priorContext}`,
-        },
-      ],
-    });
+    const userMessage = `${directAddress ? "[DIRECT ADDRESS] " : ""}Today is ${today()}.\n\nRecent transcript window:\n"""\n${transcriptWindow}\n"""${priorContext}`;
 
-    const textBlock = response.content.find((b) => b.type === "text");
-    const raw = textBlock && "text" in textBlock ? textBlock.text : "{}";
-
-    let parsed: { should_post: boolean; message: string; reason?: string };
+    const useSearch = ENABLE_WEB_SEARCH && directAddress === true;
+    let blocks: ReplyBlock[];
     try {
-      // Take just the {...} part, in case the reply has extra text or code fences.
-      const start = raw.indexOf("{");
-      const end = raw.lastIndexOf("}");
-      if (start === -1 || end <= start) throw new Error("no JSON object");
-      parsed = JSON.parse(raw.slice(start, end + 1));
-    } catch {
-      // Log only the length: the reply can quote what people said.
-      console.error(`gate: unparseable model output (${raw.length} characters)`);
-      parsed = {
-        should_post: false,
-        message: "",
-        reason: `unparseable model output: ${raw.slice(0, 200)}`,
-      };
+      blocks = await askClaude(userMessage, useSearch);
+    } catch (err) {
+      // If web search is switched off for the Anthropic account, the API
+      // refuses the whole request. Answer without searching instead of failing.
+      if (useSearch && err instanceof Anthropic.BadRequestError && /web search/i.test(err.message)) {
+        console.error("gate: web search unavailable, answering without it");
+        blocks = await askClaude(userMessage, false);
+      } else {
+        throw err;
+      }
     }
 
-    return NextResponse.json(parsed);
+    const { decision, rawLength, parsed } = readGateReply(blocks);
+    if (!parsed) {
+      // Log only the length: the reply can quote what people said.
+      console.error(`gate: unparseable model output (${rawLength} characters)`);
+    }
+
+    return NextResponse.json(decision);
   } catch (err) {
     console.error("gate error", err);
     return NextResponse.json(
@@ -119,4 +137,44 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+/** Ask Claude once, optionally letting it search the web first. */
+async function askClaude(userMessage: string, withSearch: boolean): Promise<ReplyBlock[]> {
+  const messages: Anthropic.Messages.MessageParam[] = [
+    { role: "user", content: userMessage },
+  ];
+  const request = {
+    model: MODEL,
+    // Searching adds a little "I'll look that up" text before the answer.
+    max_tokens: withSearch ? 800 : 600,
+    system: SYSTEM_PROMPT,
+    ...(withSearch ? { tools: [WEB_SEARCH_TOOL] } : {}),
+  };
+
+  let response = await anthropic.messages.create({ ...request, messages });
+  const blocks: ReplyBlock[] = [...response.content];
+
+  // A slow search can make the API pause part-way ("pause_turn"). Sending its
+  // reply back lets it carry on from where it stopped. Once is plenty here.
+  if (response.stop_reason === "pause_turn") {
+    response = await anthropic.messages.create({
+      ...request,
+      messages: [...messages, { role: "assistant", content: response.content }],
+    });
+    blocks.push(...response.content);
+  }
+
+  return blocks;
+}
+
+/** e.g. "Tuesday 8 December 2026", in UK time. */
+function today(): string {
+  return new Date().toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/London",
+  });
 }
