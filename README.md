@@ -86,7 +86,35 @@ Open http://localhost:3000, click **Start listening** and allow mic access.
   never consulted. This is what the 6-second forced finalise fixes.
 - A laptop mic only reliably picks up speakers close to it.
 
-## Known limitations / next steps
+## Planned: saving what's said
+
+Right now Cipher keeps the transcript only in the browser tab, and it's gone
+when the page closes. The plan is to start saving each session's transcript.
+
+**Why:** at the first demo (19 Nov 2026), attendees asked for:
+- **Saved, searchable sessions**, so people can look back at what was
+  discussed, including anyone who missed the session.
+- **Settling disputes** about what was actually said in a past meeting.
+- **A cleanup pass after the session**: a tidy recap of topics, technical
+  terms and links, which needs the full transcript to exist after the
+  session ends.
+
+A 30-second memory is enough for live remarks, but every one of these
+requests needs the whole session to be kept.
+
+**Ground rules before this ships:**
+- **Tell the room.** Announce at the start of each session that the
+  conversation is being transcribed and saved, and show it on screen.
+- **Text only.** Save the transcript, never the audio. Speakers stay as
+  "Speaker 1", "Speaker 2" and so on; Cipher never guesses names.
+- **An off switch.** A "don't save this session" option, and a way to stop
+  saving mid-session if someone asks.
+- **Decide where it lives and for how long**, who can read it, and how a
+  person can ask for something they said to be removed. Transcripts of
+  identifiable people count as personal data under UK GDPR.
+- **Keep keys and transcripts out of git.** Saved sessions must never be
+  committed to this public repo.
+
 - **Room audio:** a laptop mic isn't enough for a whole table. A USB
   conference speakerphone is the likely fix.
 - **Background noise filter:** ElevenLabs offers one, but it can't be used at
@@ -94,7 +122,8 @@ Open http://localhost:3000, click **Start listening** and allow mic access.
 - **Speaker labels** are best-effort: they can be missing for the first moment
   of a line, wrong when voices are similar, and revised later.
 - **Output:** posts to this page only. Discord integration comes later.
-- **Memory:** Cipher only sees the last ~30 seconds of conversation.
+- **Memory:** Cipher only sees the last ~30 seconds of conversation, and
+  nothing is saved after the page closes (see "Planned: saving what's said").
 - Text only, no spoken replies.
 
 Ideas and feedback from the community are very welcome.
