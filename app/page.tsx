@@ -10,6 +10,7 @@ import {
   type SpeakerRun,
 } from "./lib/diarization";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Captions, { type CaptionLine } from "./components/Captions";
 
 type GateResult = {
   should_post: boolean;
@@ -43,6 +44,9 @@ const WAKE_WORD_PATTERN = /\b[cs][iy](?:ph|f)er\b/i;
 // e.g. if you need ElevenLabs' background-noise filter, which can't be used
 // at the same time as speaker labels.
 const ENABLE_DIARIZATION = true;
+
+// How many finished lines captions mode shows at once.
+const CAPTION_LINES = 4;
 
 /** One finalised line of transcript. */
 type Segment = {
@@ -119,6 +123,8 @@ export default function Home() {
   const [log, setLog] = useState<GateResult[]>([]);
   const [gateBusy, setGateBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Full-screen captions for a projector (press C, or the Captions button).
+  const [captions, setCaptions] = useState(false);
   // Speaker labels, keyed by ElevenLabs' line number (segment_index).
   const [wordsBySegment, setWordsBySegment] = useState<Record<number, DiarizedWord[]>>({});
   // "speaker_2 turned out to be speaker_0" corrections from ElevenLabs.
@@ -293,10 +299,49 @@ export default function Home() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
   };
 
+  // Press C anywhere on the page to switch captions on or off, unless the
+  // person is typing in a box or holding Ctrl/Cmd (e.g. Ctrl+C to copy).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "c" && e.key !== "C") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      setCaptions((on) => !on);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const closeCaptions = useCallback(() => setCaptions(false), []);
+
   const live = scribe.isConnected;
+
+  // The last few lines, split by speaker where labels exist.
+  const captionLines: CaptionLine[] = segments.slice(-CAPTION_LINES).map((s) => {
+    const runs = runsFor(s, wordsBySegment, merges);
+    return {
+      id: s.id,
+      parts: runs
+        ? runs.map((r) => ({
+            label: speakerLabel(r.speaker),
+            colour: speakerColour(r.speaker),
+            text: r.text,
+          }))
+        : [{ text: s.text }],
+    };
+  });
 
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100">
+      {captions && (
+        <Captions
+          lines={captionLines}
+          partial={scribe.partialTranscript}
+          cipherMessage={posts[posts.length - 1]?.message}
+          live={live}
+          onExit={closeCaptions}
+        />
+      )}
       <main className="max-w-5xl mx-auto px-6 py-10 space-y-8">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
@@ -324,6 +369,13 @@ export default function Home() {
                 <span className="text-neutral-400 font-normal">· thinking…</span>
               )}
             </span>
+            <button
+              onClick={() => setCaptions(true)}
+              title="Full-screen captions for a projector (shortcut: C)"
+              className="px-4 py-2.5 rounded-lg border border-neutral-700 hover:bg-neutral-800 font-semibold"
+            >
+              Captions
+            </button>
             {!live ? (
               <button
                 onClick={start}
