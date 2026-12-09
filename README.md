@@ -61,6 +61,14 @@ its line and speaker numbers every session.
 - In a noisy room the transcriber never hears a pause, so any speech that
   hasn't been finalised after 6s is finalised anyway.
 
+### Captions mode
+- Press **C** (or the **Captions** button) for a full-screen, large-text view
+  of the live transcript, made for a projector or TV. Esc leaves it.
+- **A−/A+** (or the - and + keys) change the text size; **Full screen** hides
+  the browser's tabs and address bar (Esc leaves full screen first).
+- Shows the last few lines, with speaker colours and labels, and Cipher's
+  latest post along the bottom. No extra API calls or cost.
+
 ## Running it
 
 ```bash
