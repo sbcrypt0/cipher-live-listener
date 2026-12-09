@@ -63,7 +63,7 @@ its line and speaker numbers every session.
 
 ### Web search (questions asked by name)
 - When someone says "Cipher", the gate can search the web before answering,
-  at most 2 searches per question. Unprompted remarks never search, so they
+  at most 1 search per question (keeps answers quick). Unprompted remarks never search, so they
   stay fast and cheap.
 - Every check is also told today's date, so Cipher doesn't assume it's still
   the year its training data ends.

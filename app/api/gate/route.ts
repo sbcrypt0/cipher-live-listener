@@ -18,7 +18,8 @@ const MODEL = "claude-sonnet-5";
 // Web search, used only when someone asks Cipher something by name.
 // Each search costs extra ($10 per 1,000 at the time of writing), so cap it.
 const ENABLE_WEB_SEARCH = true;
-const MAX_SEARCHES_PER_ANSWER = 2;
+// One search keeps answers quick; most questions in a room only need one.
+const MAX_SEARCHES_PER_ANSWER = 1;
 const WEB_SEARCH_TOOL: Anthropic.Messages.WebSearchTool20250305 = {
   type: "web_search_20250305",
   name: "web_search",
