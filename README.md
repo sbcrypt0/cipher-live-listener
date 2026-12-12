@@ -66,8 +66,9 @@ its line and speaker numbers every session.
   of the live transcript, made for a projector or TV. Esc leaves it.
 - **A−/A+** (or the - and + keys) change the text size; **Full screen** hides
   the browser's tabs and address bar (Esc leaves full screen first).
-- Shows the last few lines, with speaker colours and labels, and Cipher's
-  latest post along the bottom. No extra API calls or cost.
+- Fills the window top-to-bottom with the live transcript (with speaker
+  colours and labels), auto-scrolling as people speak, with Cipher's last 5
+  posts stacked at the top. No extra API calls or cost.
 
 ## Running it
 

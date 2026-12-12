@@ -10,7 +10,7 @@ import {
   type SpeakerRun,
 } from "./lib/diarization";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Captions, { type CaptionLine } from "./components/Captions";
+import Captions, { type CaptionCipherMessage, type CaptionLine } from "./components/Captions";
 
 type GateResult = {
   should_post: boolean;
@@ -45,8 +45,10 @@ const WAKE_WORD_PATTERN = /\b[cs][iy](?:ph|f)er\b/i;
 // at the same time as speaker labels.
 const ENABLE_DIARIZATION = true;
 
-// How many finished lines captions mode shows at once.
-const CAPTION_LINES = 4;
+// Maximum recent finished lines kept in captions mode (fills the screen top-to-bottom).
+const CAPTION_LINES = 50;
+// How many of Cipher's recent comments to stack at the top of captions mode.
+const CAPTION_CIPHER_POSTS = 5;
 
 /** One finalised line of transcript. */
 type Segment = {
@@ -316,20 +318,33 @@ export default function Home() {
 
   const live = scribe.isConnected;
 
-  // The last few lines, split by speaker where labels exist.
-  const captionLines: CaptionLine[] = segments.slice(-CAPTION_LINES).map((s) => {
-    const runs = runsFor(s, wordsBySegment, merges);
-    return {
-      id: s.id,
-      parts: runs
-        ? runs.map((r) => ({
-            label: speakerLabel(r.speaker),
-            colour: speakerColour(r.speaker),
-            text: r.text,
-          }))
-        : [{ text: s.text }],
-    };
-  });
+  // Recent non-empty lines, split by speaker where labels exist.
+  const captionLines: CaptionLine[] = segments
+    .filter((s) => s.text.trim().length > 0)
+    .slice(-CAPTION_LINES)
+    .map((s) => {
+      const runs = runsFor(s, wordsBySegment, merges);
+      return {
+        id: s.id,
+        parts: runs
+          ? runs.map((r) => ({
+              label: speakerLabel(r.speaker),
+              colour: speakerColour(r.speaker),
+              text: r.text,
+            }))
+          : [{ text: s.text.trim() }],
+      };
+    });
+
+  // Last 5 Cipher comments, newest first, for the top stack in captions mode.
+  const captionCipherMessages: CaptionCipherMessage[] = posts
+    .slice(-CAPTION_CIPHER_POSTS)
+    .reverse()
+    .map((p, i) => ({
+      id: `${posts.length - i}`,
+      message: p.message,
+      at: p.at,
+    }));
 
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100">
@@ -337,7 +352,7 @@ export default function Home() {
         <Captions
           lines={captionLines}
           partial={scribe.partialTranscript}
-          cipherMessage={posts[posts.length - 1]?.message}
+          cipherMessages={captionCipherMessages}
           live={live}
           onExit={closeCaptions}
         />
